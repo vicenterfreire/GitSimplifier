@@ -1,0 +1,412 @@
+@namespace GitSimplifier.Desktop
+@using System.Globalization
+@inject GetBranchesUseCase GetBranches
+@inject GetCommitsUseCase GetCommits
+@inject CommitUseCase CommitAction
+@inject MergeUseCase MergeAction
+@inject CheckoutUseCase CheckoutAction
+@inject PullUseCase PullAction
+@inject PushUseCase PushAction
+@inject DiffUseCase DiffAction
+@inject CreateBranchUseCase CreateBranchAction
+@inject FetchUseCase FetchAction
+@inject SelectedRepository Repository
+
+<div class="shell">
+    <aside class="sidebar">
+        <div class="brand">
+            <span class="brand-mark">GS</span>
+            <span>GitSimplifier</span>
+        </div>
+
+        <nav class="nav" aria-label="Seções">
+            <button type="button"
+                    class="nav-item @GetNavClass(PanelView.Branches)"
+                    @onclick="() => SelectViewAsync(PanelView.Branches)">
+                Branches
+            </button>
+            <button type="button"
+                    class="nav-item @GetNavClass(PanelView.Commits)"
+                    @onclick="() => SelectViewAsync(PanelView.Commits)">
+                Commits
+            </button>
+            <button type="button"
+                    class="nav-item @GetNavClass(PanelView.Diff)"
+                    @onclick="() => SelectViewAsync(PanelView.Diff)">
+                Diff
+            </button>
+        </nav>
+
+        <div class="repo">
+            <span class="repo-label">Repositório</span>
+            <span class="repo-path" title="@Repository.Path">@Repository.Path</span>
+        </div>
+    </aside>
+
+    <main class="main">
+        <header class="header">
+            <div>
+                <h1>@Title</h1>
+                <p class="subtitle">@Subtitle</p>
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(_status))
+            {
+                <div class='status @(_statusIsError ? "status-error" : "status-ok")' role="status">
+                    @_status
+                </div>
+            }
+        </header>
+
+        <section class="list-panel">
+            @if (_isLoading)
+            {
+                <p class="empty">Carregando...</p>
+            }
+            else if (_view == PanelView.Branches)
+            {
+                <ul class="rows">
+                    @foreach (var branch in _branches)
+                    {
+                        <li>
+                            <button type="button"
+                                    class="row @GetRowClass(branch)"
+                                    @onclick="() => SelectBranch(branch)">
+                                <span class="row-marker">@(branch.IsCurrent ? "*" : string.Empty)</span>
+                                <span class="row-primary">@branch.Name</span>
+                                <span class="row-secondary">@branch.ShortSha</span>
+                            </button>
+                        </li>
+                    }
+                </ul>
+
+                @if (_branches.Count == 0)
+                {
+                    <p class="empty">Nenhuma branch local encontrada.</p>
+                }
+            }
+            else if (_view == PanelView.Commits)
+            {
+                <table class="commits">
+                    <thead>
+                        <tr>
+                            <th>SHA</th>
+                            <th>Autor</th>
+                            <th>Data</th>
+                            <th>Mensagem</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var commit in _commits)
+                        {
+                            <tr>
+                                <td class="sha">@commit.ShortSha</td>
+                                <td>@commit.Author</td>
+                                <td>@commit.CommittedAt.LocalDateTime.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)</td>
+                                <td>@commit.Subject</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+
+                @if (_commits.Count == 0)
+                {
+                    <p class="empty">Nenhum commit na branch atual.</p>
+                }
+            }
+            else
+            {
+                @if (string.IsNullOrWhiteSpace(_diff))
+                {
+                    <p class="empty">Nenhuma alteração não staged.</p>
+                }
+                else
+                {
+                    <pre class="diff">@_diff</pre>
+                }
+            }
+        </section>
+
+        <footer class="actions">
+            <div class="input-row">
+                <input class="message"
+                       type="text"
+                       placeholder="Mensagem do commit (apenas arquivos já staged)"
+                       @bind="_commitMessage"
+                       @bind:event="oninput" />
+
+                <input class="branch-name"
+                       type="text"
+                       placeholder="Nome da nova branch"
+                       @bind="_newBranchName"
+                       @bind:event="oninput" />
+            </div>
+
+            <div class="button-row">
+                <button type="button" class="action primary" disabled="@(!CanCommit)" @onclick="CommitAsync">
+                    Commit
+                </button>
+                <button type="button" class="action" disabled="@(!CanMerge)" @onclick="MergeAsync">
+                    Merge
+                </button>
+                <button type="button" class="action" disabled="@(!CanCheckout)" @onclick="CheckoutAsync">
+                    Checkout
+                </button>
+                <button type="button" class="action" @onclick="PullAsync">
+                    Pull
+                </button>
+                <button type="button" class="action" disabled="@(!CanPush)" @onclick="PushAsync">
+                    Push
+                </button>
+                <button type="button" class="action" @onclick="() => SelectViewAsync(PanelView.Diff)">
+                    Diff
+                </button>
+                <button type="button" class="action" disabled="@(!CanCreateBranch)" @onclick="CreateBranchAsync">
+                    Nova branch
+                </button>
+                <button type="button" class="action" @onclick="FetchAsync">
+                    Fetch
+                </button>
+            </div>
+        </footer>
+    </main>
+</div>
+
+@code {
+    private enum PanelView
+    {
+        Branches,
+        Commits,
+        Diff
+    }
+
+    private readonly List<Branch> _branches = [];
+    private readonly List<Commit> _commits = [];
+
+    private PanelView _view = PanelView.Branches;
+    private Branch? _selectedBranch;
+    private string _commitMessage = string.Empty;
+    private string _newBranchName = string.Empty;
+    private string _diff = string.Empty;
+    private string _status = string.Empty;
+    private bool _statusIsError;
+    private bool _isLoading = true;
+
+    private Branch? CurrentBranch => _branches.FirstOrDefault(branch => branch.IsCurrent);
+
+    private string Title => _view switch
+    {
+        PanelView.Branches => "Branches",
+        PanelView.Commits => "Commits",
+        _ => "Diff"
+    };
+
+    private string Subtitle => _view switch
+    {
+        PanelView.Branches => $"Branch atual: {CurrentBranch?.Name ?? "—"}",
+        PanelView.Commits => "Histórico da branch atual",
+        _ => "Alterações não staged (working tree)"
+    };
+
+    private bool CanCommit => !string.IsNullOrWhiteSpace(_commitMessage);
+
+    private bool CanMerge => _selectedBranch is not null && !_selectedBranch.IsCurrent;
+
+    private bool CanCheckout => _selectedBranch is not null && !_selectedBranch.IsCurrent;
+
+    private bool CanPush => CurrentBranch is not null;
+
+    private bool CanCreateBranch => !string.IsNullOrWhiteSpace(_newBranchName);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private string GetNavClass(PanelView view) => view == _view ? "active" : string.Empty;
+
+    private string GetRowClass(Branch branch) => branch == _selectedBranch ? "selected" : string.Empty;
+
+    private void SelectBranch(Branch branch) => _selectedBranch = branch;
+
+    private async Task SelectViewAsync(PanelView view)
+    {
+        _view = view;
+
+        if (view == PanelView.Diff)
+        {
+            await LoadDiffAsync();
+        }
+    }
+
+    private async Task LoadAsync(bool preserveStatus = false)
+    {
+        if (!preserveStatus)
+        {
+            ClearStatus();
+        }
+
+        _isLoading = true;
+
+        try
+        {
+            var branches = await GetBranches.ExecuteAsync(Repository.Path);
+            var commits = await GetCommits.ExecuteAsync(Repository.Path);
+
+            _branches.Clear();
+            _branches.AddRange(branches);
+            _commits.Clear();
+            _commits.AddRange(commits);
+
+            _selectedBranch = branches.FirstOrDefault(branch => branch.IsCurrent)
+                              ?? branches.FirstOrDefault();
+
+            if (_view == PanelView.Diff)
+            {
+                await LoadDiffAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            SetStatus(ex.Message, isError: true);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task LoadDiffAsync()
+    {
+        try
+        {
+            var result = await DiffAction.ExecuteAsync(Repository.Path);
+
+            if (!result.IsSuccess)
+            {
+                _diff = string.Empty;
+                SetStatus(result.Message, isError: true);
+                return;
+            }
+
+            _diff = result.Message;
+        }
+        catch (Exception ex)
+        {
+            _diff = string.Empty;
+            SetStatus(ex.Message, isError: true);
+        }
+    }
+
+    private async Task ExecuteActionAsync(Func<Task<GitResult>> action, string successMessage)
+    {
+        try
+        {
+            var result = await action();
+
+            var message = string.IsNullOrWhiteSpace(result.Message)
+                ? successMessage
+                : result.Message;
+
+            SetStatus(message, isError: !result.IsSuccess);
+
+            if (result.IsSuccess)
+            {
+                await LoadAsync(preserveStatus: true);
+            }
+        }
+        catch (Exception ex)
+        {
+            SetStatus(ex.Message, isError: true);
+        }
+    }
+
+    private async Task CommitAsync()
+    {
+        var message = _commitMessage;
+
+        await ExecuteActionAsync(
+            () => CommitAction.ExecuteAsync(Repository.Path, message),
+            "Commit realizado.");
+
+        if (!_statusIsError)
+        {
+            _commitMessage = string.Empty;
+        }
+    }
+
+    private Task MergeAsync()
+    {
+        var source = _selectedBranch;
+        if (source is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        return ExecuteActionAsync(
+            () => MergeAction.ExecuteAsync(Repository.Path, source.Name),
+            $"Merge de '{source.Name}' concluído.");
+    }
+
+    private Task CheckoutAsync()
+    {
+        var target = _selectedBranch;
+        if (target is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        return ExecuteActionAsync(
+            () => CheckoutAction.ExecuteAsync(Repository.Path, target.Name),
+            $"Checkout de '{target.Name}' concluído.");
+    }
+
+    private Task PullAsync()
+        => ExecuteActionAsync(
+            () => PullAction.ExecuteAsync(Repository.Path),
+            "Pull concluído.");
+
+    private Task PushAsync()
+    {
+        var branch = CurrentBranch?.Name;
+        if (branch is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        return ExecuteActionAsync(
+            () => PushAction.ExecuteAsync(Repository.Path, branch),
+            "Push concluído.");
+    }
+
+    private async Task CreateBranchAsync()
+    {
+        var name = _newBranchName;
+
+        await ExecuteActionAsync(
+            () => CreateBranchAction.ExecuteAsync(Repository.Path, name),
+            $"Branch '{name}' criada.");
+
+        if (!_statusIsError)
+        {
+            _newBranchName = string.Empty;
+        }
+    }
+
+    private Task FetchAsync()
+        => ExecuteActionAsync(
+            () => FetchAction.ExecuteAsync(Repository.Path),
+            "Fetch concluído.");
+
+    private void SetStatus(string message, bool isError)
+    {
+        _status = message;
+        _statusIsError = isError;
+    }
+
+    private void ClearStatus()
+    {
+        _status = string.Empty;
+        _statusIsError = false;
+    }
+}

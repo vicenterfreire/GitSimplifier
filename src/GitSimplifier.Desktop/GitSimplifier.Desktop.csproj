@@ -1,0 +1,28 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows10.0.17763.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <ApplicationIcon>assets\gitsimplifier.ico</ApplicationIcon>
+    <AssemblyName>GitSimplifier</AssemblyName>
+    <Version>0.1.0-rc.1</Version>
+    <AssemblyVersion>0.1.0.0</AssemblyVersion>
+    <FileVersion>0.1.0.0</FileVersion>
+    <Authors>Vicente Freire</Authors>
+    <Description>Gerenciador Git desktop simples com WPF e Blazor Hybrid.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Wpf" Version="11.0.20" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\GitSimplifier.Application\GitSimplifier.Application.csproj" />
+    <ProjectReference Include="..\GitSimplifier.Domain\GitSimplifier.Domain.csproj" />
+    <ProjectReference Include="..\GitSimplifier.Infrastructure\GitSimplifier.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

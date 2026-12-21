@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/GitSimplifier.Application/GitSimplifier.Application.csproj" />
+    <Project Path="src/GitSimplifier.Desktop/GitSimplifier.Desktop.csproj" />
+    <Project Path="src/GitSimplifier.Domain/GitSimplifier.Domain.csproj" />
+    <Project Path="src/GitSimplifier.Infrastructure/GitSimplifier.Infrastructure.csproj" />
+  </Folder>
+</Solution>
