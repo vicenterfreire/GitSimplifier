@@ -18,6 +18,8 @@ public partial class App : System.Windows.Application
 
         var repositoryPath = RepositoryPathResolver.Resolve(e.Args);
         services.AddSingleton(new SelectedRepository(repositoryPath));
+        services.AddSingleton<IFolderPicker, WpfFolderPicker>();
+        services.AddSingleton<IWorkspaceStore, JsonWorkspaceStore>();
 
         services.AddSingleton<IGitRepository, GitCliRepository>();
         services.AddSingleton<GetBranchesUseCase>();

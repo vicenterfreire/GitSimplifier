@@ -11,6 +11,8 @@
 @inject CreateBranchUseCase CreateBranchAction
 @inject FetchUseCase FetchAction
 @inject SelectedRepository Repository
+@inject IFolderPicker FolderPicker
+@inject IWorkspaceStore WorkspaceStore
 
 <div class="shell">
     <aside class="sidebar">
@@ -38,35 +40,63 @@
         </nav>
 
         <div class="repo">
-            <span class="repo-label">Repositório</span>
-            <span class="repo-path" title="@Repository.Path">@Repository.Path</span>
+            <span class="repo-label">Repositório ativo</span>
+            <span class="repo-path" title="@ActiveTab.Path">@ActiveTab.Path</span>
         </div>
     </aside>
 
     <main class="main">
+        <div class="tabbar" role="tablist" aria-label="Repositórios">
+            @foreach (var tab in _tabs)
+            {
+                <div class="tab @GetTabClass(tab)">
+                    <button type="button"
+                            class="tab-main"
+                            role="tab"
+                            aria-selected="@(tab.Id == _activeTabId ? "true" : "false")"
+                            title="@tab.Path"
+                            @onclick="() => ActivateTab(tab.Id)">
+                        <span class="tab-indicator"></span>
+                        <span class="tab-name">@tab.Name</span>
+                    </button>
+                    <button type="button"
+                            class="tab-close"
+                            title="Fechar repositório"
+                            disabled="@(_tabs.Count == 1)"
+                            @onclick="() => CloseTab(tab.Id)">
+                        ×
+                    </button>
+                </div>
+            }
+
+            <button type="button" class="tab-add" @onclick="AddRepositoryAsync">
+                + Repositório
+            </button>
+        </div>
+
         <header class="header">
             <div>
                 <h1>@Title</h1>
                 <p class="subtitle">@Subtitle</p>
             </div>
 
-            @if (!string.IsNullOrWhiteSpace(_status))
+            @if (!string.IsNullOrWhiteSpace(ActiveTab.Status))
             {
-                <div class='status @(_statusIsError ? "status-error" : "status-ok")' role="status">
-                    @_status
+                <div class='status @(ActiveTab.StatusIsError ? "status-error" : "status-ok")' role="status">
+                    @ActiveTab.Status
                 </div>
             }
         </header>
 
         <section class="list-panel">
-            @if (_isLoading)
+            @if (ActiveTab.IsLoading)
             {
                 <p class="empty">Carregando...</p>
             }
-            else if (_view == PanelView.Branches)
+            else if (ActiveTab.View == PanelView.Branches)
             {
                 <ul class="rows">
-                    @foreach (var branch in _branches)
+                    @foreach (var branch in ActiveTab.Branches)
                     {
                         <li>
                             <button type="button"
@@ -80,12 +110,12 @@
                     }
                 </ul>
 
-                @if (_branches.Count == 0)
+                @if (ActiveTab.Branches.Count == 0)
                 {
                     <p class="empty">Nenhuma branch local encontrada.</p>
                 }
             }
-            else if (_view == PanelView.Commits)
+            else if (ActiveTab.View == PanelView.Commits)
             {
                 <table class="commits">
                     <thead>
@@ -97,7 +127,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach (var commit in _commits)
+                        @foreach (var commit in ActiveTab.Commits)
                         {
                             <tr>
                                 <td class="sha">@commit.ShortSha</td>
@@ -109,21 +139,18 @@
                     </tbody>
                 </table>
 
-                @if (_commits.Count == 0)
+                @if (ActiveTab.Commits.Count == 0)
                 {
                     <p class="empty">Nenhum commit na branch atual.</p>
                 }
             }
+            else if (string.IsNullOrWhiteSpace(ActiveTab.Diff))
+            {
+                <p class="empty">Nenhuma alteração não staged.</p>
+            }
             else
             {
-                @if (string.IsNullOrWhiteSpace(_diff))
-                {
-                    <p class="empty">Nenhuma alteração não staged.</p>
-                }
-                else
-                {
-                    <pre class="diff">@_diff</pre>
-                }
+                <pre class="diff">@ActiveTab.Diff</pre>
             }
         </section>
 
@@ -132,13 +159,13 @@
                 <input class="message"
                        type="text"
                        placeholder="Mensagem do commit (apenas arquivos já staged)"
-                       @bind="_commitMessage"
+                       @bind="ActiveTab.CommitMessage"
                        @bind:event="oninput" />
 
                 <input class="branch-name"
                        type="text"
                        placeholder="Nome da nova branch"
-                       @bind="_newBranchName"
+                       @bind="ActiveTab.NewBranchName"
                        @bind:event="oninput" />
             </div>
 
@@ -173,132 +200,246 @@
 </div>
 
 @code {
-    private enum PanelView
-    {
-        Branches,
-        Commits,
-        Diff
-    }
+    private readonly List<RepositoryTabState> _tabs = [];
+    private string _activeTabId = string.Empty;
 
-    private readonly List<Branch> _branches = [];
-    private readonly List<Commit> _commits = [];
+    private RepositoryTabState ActiveTab => _tabs.First(tab => tab.Id == _activeTabId);
 
-    private PanelView _view = PanelView.Branches;
-    private Branch? _selectedBranch;
-    private string _commitMessage = string.Empty;
-    private string _newBranchName = string.Empty;
-    private string _diff = string.Empty;
-    private string _status = string.Empty;
-    private bool _statusIsError;
-    private bool _isLoading = true;
-
-    private Branch? CurrentBranch => _branches.FirstOrDefault(branch => branch.IsCurrent);
-
-    private string Title => _view switch
+    private string Title => ActiveTab.View switch
     {
         PanelView.Branches => "Branches",
         PanelView.Commits => "Commits",
         _ => "Diff"
     };
 
-    private string Subtitle => _view switch
+    private string Subtitle => ActiveTab.View switch
     {
-        PanelView.Branches => $"Branch atual: {CurrentBranch?.Name ?? "—"}",
+        PanelView.Branches => $"Branch atual: {ActiveTab.CurrentBranch?.Name ?? "—"}",
         PanelView.Commits => "Histórico da branch atual",
         _ => "Alterações não staged (working tree)"
     };
 
-    private bool CanCommit => !string.IsNullOrWhiteSpace(_commitMessage);
+    private bool CanCommit => !string.IsNullOrWhiteSpace(ActiveTab.CommitMessage);
 
-    private bool CanMerge => _selectedBranch is not null && !_selectedBranch.IsCurrent;
+    private bool CanMerge
+        => ActiveTab.SelectedBranch is not null && !ActiveTab.SelectedBranch.IsCurrent;
 
-    private bool CanCheckout => _selectedBranch is not null && !_selectedBranch.IsCurrent;
+    private bool CanCheckout
+        => ActiveTab.SelectedBranch is not null && !ActiveTab.SelectedBranch.IsCurrent;
 
-    private bool CanPush => CurrentBranch is not null;
+    private bool CanPush => ActiveTab.CurrentBranch is not null;
 
-    private bool CanCreateBranch => !string.IsNullOrWhiteSpace(_newBranchName);
+    private bool CanCreateBranch => !string.IsNullOrWhiteSpace(ActiveTab.NewBranchName);
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadAsync();
+        var saved = WorkspaceStore.Load();
+
+        if (saved is not null)
+        {
+            foreach (var tab in saved.Tabs)
+            {
+                if (string.IsNullOrWhiteSpace(tab.Path))
+                {
+                    continue;
+                }
+
+                _tabs.Add(new RepositoryTabState(
+                    tab.Id,
+                    Path.GetFullPath(tab.Path),
+                    tab.View,
+                    tab.SelectedBranchName));
+            }
+
+            _activeTabId = saved.Tabs.Any(tab => tab.Id == saved.ActiveTabId)
+                ? saved.ActiveTabId
+                : _tabs.FirstOrDefault()?.Id ?? string.Empty;
+        }
+
+        if (_tabs.Count == 0)
+        {
+            var initial = new RepositoryTabState(Repository.Path);
+            _tabs.Add(initial);
+            _activeTabId = initial.Id;
+        }
+
+        if (!_tabs.Any(tab => tab.Id == _activeTabId))
+        {
+            _activeTabId = _tabs[0].Id;
+        }
+
+        SaveTabs();
+
+        foreach (var tab in _tabs)
+        {
+            await LoadTabAsync(tab);
+        }
     }
 
-    private string GetNavClass(PanelView view) => view == _view ? "active" : string.Empty;
+    private string GetNavClass(PanelView view) => view == ActiveTab.View ? "active" : string.Empty;
 
-    private string GetRowClass(Branch branch) => branch == _selectedBranch ? "selected" : string.Empty;
+    private string GetTabClass(RepositoryTabState tab) => tab.Id == _activeTabId ? "active" : string.Empty;
 
-    private void SelectBranch(Branch branch) => _selectedBranch = branch;
+    private string GetRowClass(Branch branch)
+        => branch.Name == ActiveTab.SelectedBranchName ? "selected" : string.Empty;
+
+    private void ActivateTab(string id)
+    {
+        if (id == _activeTabId || !_tabs.Any(tab => tab.Id == id))
+        {
+            return;
+        }
+
+        _activeTabId = id;
+        SaveTabs();
+    }
+
+    private void CloseTab(string id)
+    {
+        if (_tabs.Count <= 1)
+        {
+            return;
+        }
+
+        var index = _tabs.FindIndex(tab => tab.Id == id);
+        if (index < 0)
+        {
+            return;
+        }
+
+        _tabs.RemoveAt(index);
+
+        if (_activeTabId == id)
+        {
+            _activeTabId = _tabs[Math.Min(index, _tabs.Count - 1)].Id;
+        }
+
+        SaveTabs();
+    }
+
+    private async Task AddRepositoryAsync()
+    {
+        string? selectedPath;
+
+        try
+        {
+            selectedPath = FolderPicker.PickFolder(ActiveTab.Path);
+        }
+        catch (Exception ex)
+        {
+            ActiveTab.SetStatus(ex.Message, isError: true);
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(selectedPath))
+        {
+            return;
+        }
+
+        var fullPath = Path.GetFullPath(selectedPath);
+        var existing = _tabs.FirstOrDefault(
+            tab => string.Equals(tab.Path, fullPath, StringComparison.OrdinalIgnoreCase));
+
+        if (existing is not null)
+        {
+            ActivateTab(existing.Id);
+            return;
+        }
+
+        var tab = new RepositoryTabState(fullPath);
+        _tabs.Add(tab);
+        _activeTabId = tab.Id;
+        SaveTabs();
+
+        await LoadTabAsync(tab);
+    }
+
+    private void SelectBranch(Branch branch)
+    {
+        ActiveTab.SelectedBranchName = branch.Name;
+        SaveTabs();
+    }
 
     private async Task SelectViewAsync(PanelView view)
     {
-        _view = view;
+        var tab = ActiveTab;
+        tab.View = view;
+        SaveTabs();
 
         if (view == PanelView.Diff)
         {
-            await LoadDiffAsync();
+            await LoadDiffAsync(tab);
         }
     }
 
-    private async Task LoadAsync(bool preserveStatus = false)
+    private async Task LoadTabAsync(RepositoryTabState tab, bool preserveStatus = false)
     {
         if (!preserveStatus)
         {
-            ClearStatus();
+            tab.ClearStatus();
         }
 
-        _isLoading = true;
+        tab.IsLoading = true;
 
         try
         {
-            var branches = await GetBranches.ExecuteAsync(Repository.Path);
-            var commits = await GetCommits.ExecuteAsync(Repository.Path);
+            var branches = await GetBranches.ExecuteAsync(tab.Path);
+            var commits = await GetCommits.ExecuteAsync(tab.Path);
 
-            _branches.Clear();
-            _branches.AddRange(branches);
-            _commits.Clear();
-            _commits.AddRange(commits);
+            tab.Branches.Clear();
+            tab.Branches.AddRange(branches);
+            tab.Commits.Clear();
+            tab.Commits.AddRange(commits);
 
-            _selectedBranch = branches.FirstOrDefault(branch => branch.IsCurrent)
-                              ?? branches.FirstOrDefault();
+            var previousSelection = tab.SelectedBranchName;
 
-            if (_view == PanelView.Diff)
+            tab.SelectedBranchName =
+                branches.FirstOrDefault(branch => branch.Name == previousSelection)?.Name
+                ?? branches.FirstOrDefault(branch => branch.IsCurrent)?.Name
+                ?? branches.FirstOrDefault()?.Name
+                ?? string.Empty;
+
+            if (tab.View == PanelView.Diff)
             {
-                await LoadDiffAsync();
+                await LoadDiffAsync(tab);
             }
         }
         catch (Exception ex)
         {
-            SetStatus(ex.Message, isError: true);
+            tab.SetStatus(ex.Message, isError: true);
         }
         finally
         {
-            _isLoading = false;
+            tab.IsLoading = false;
         }
     }
 
-    private async Task LoadDiffAsync()
+    private async Task LoadDiffAsync(RepositoryTabState tab)
     {
         try
         {
-            var result = await DiffAction.ExecuteAsync(Repository.Path);
+            var result = await DiffAction.ExecuteAsync(tab.Path);
 
             if (!result.IsSuccess)
             {
-                _diff = string.Empty;
-                SetStatus(result.Message, isError: true);
+                tab.Diff = string.Empty;
+                tab.SetStatus(result.Message, isError: true);
                 return;
             }
 
-            _diff = result.Message;
+            tab.Diff = result.Message;
         }
         catch (Exception ex)
         {
-            _diff = string.Empty;
-            SetStatus(ex.Message, isError: true);
+            tab.Diff = string.Empty;
+            tab.SetStatus(ex.Message, isError: true);
         }
     }
 
-    private async Task ExecuteActionAsync(Func<Task<GitResult>> action, string successMessage)
+    private async Task ExecuteActionAsync(
+        RepositoryTabState tab,
+        Func<Task<GitResult>> action,
+        string successMessage)
     {
         try
         {
@@ -308,105 +449,138 @@
                 ? successMessage
                 : result.Message;
 
-            SetStatus(message, isError: !result.IsSuccess);
+            tab.SetStatus(message, isError: !result.IsSuccess);
 
             if (result.IsSuccess)
             {
-                await LoadAsync(preserveStatus: true);
+                await LoadTabAsync(tab, preserveStatus: true);
             }
         }
         catch (Exception ex)
         {
-            SetStatus(ex.Message, isError: true);
+            tab.SetStatus(ex.Message, isError: true);
         }
     }
 
     private async Task CommitAsync()
     {
-        var message = _commitMessage;
+        var tab = ActiveTab;
+        var message = tab.CommitMessage;
 
         await ExecuteActionAsync(
-            () => CommitAction.ExecuteAsync(Repository.Path, message),
+            tab,
+            () => CommitAction.ExecuteAsync(tab.Path, message),
             "Commit realizado.");
 
-        if (!_statusIsError)
+        if (!tab.StatusIsError)
         {
-            _commitMessage = string.Empty;
+            tab.CommitMessage = string.Empty;
         }
     }
 
     private Task MergeAsync()
     {
-        var source = _selectedBranch;
+        var tab = ActiveTab;
+        var source = tab.SelectedBranch;
         if (source is null)
         {
             return Task.CompletedTask;
         }
 
         return ExecuteActionAsync(
-            () => MergeAction.ExecuteAsync(Repository.Path, source.Name),
+            tab,
+            () => MergeAction.ExecuteAsync(tab.Path, source.Name),
             $"Merge de '{source.Name}' concluído.");
     }
 
     private Task CheckoutAsync()
     {
-        var target = _selectedBranch;
+        var tab = ActiveTab;
+        var target = tab.SelectedBranch;
         if (target is null)
         {
             return Task.CompletedTask;
         }
 
         return ExecuteActionAsync(
-            () => CheckoutAction.ExecuteAsync(Repository.Path, target.Name),
+            tab,
+            () => CheckoutAction.ExecuteAsync(tab.Path, target.Name),
             $"Checkout de '{target.Name}' concluído.");
     }
 
     private Task PullAsync()
-        => ExecuteActionAsync(
-            () => PullAction.ExecuteAsync(Repository.Path),
+    {
+        var tab = ActiveTab;
+
+        return ExecuteActionAsync(
+            tab,
+            () => PullAction.ExecuteAsync(tab.Path),
             "Pull concluído.");
+    }
 
     private Task PushAsync()
     {
-        var branch = CurrentBranch?.Name;
+        var tab = ActiveTab;
+        var branch = tab.CurrentBranch?.Name;
         if (branch is null)
         {
             return Task.CompletedTask;
         }
 
         return ExecuteActionAsync(
-            () => PushAction.ExecuteAsync(Repository.Path, branch),
+            tab,
+            () => PushAction.ExecuteAsync(tab.Path, branch),
             "Push concluído.");
     }
 
     private async Task CreateBranchAsync()
     {
-        var name = _newBranchName;
+        var tab = ActiveTab;
+        var name = tab.NewBranchName;
 
         await ExecuteActionAsync(
-            () => CreateBranchAction.ExecuteAsync(Repository.Path, name),
+            tab,
+            () => CreateBranchAction.ExecuteAsync(tab.Path, name),
             $"Branch '{name}' criada.");
 
-        if (!_statusIsError)
+        if (!tab.StatusIsError)
         {
-            _newBranchName = string.Empty;
+            tab.NewBranchName = string.Empty;
         }
     }
 
     private Task FetchAsync()
-        => ExecuteActionAsync(
-            () => FetchAction.ExecuteAsync(Repository.Path),
-            "Fetch concluído.");
-
-    private void SetStatus(string message, bool isError)
     {
-        _status = message;
-        _statusIsError = isError;
+        var tab = ActiveTab;
+
+        return ExecuteActionAsync(
+            tab,
+            () => FetchAction.ExecuteAsync(tab.Path),
+            "Fetch concluído.");
     }
 
-    private void ClearStatus()
+    private void SaveTabs()
     {
-        _status = string.Empty;
-        _statusIsError = false;
+        try
+        {
+            WorkspaceStore.Save(new SavedWorkspace
+            {
+                ActiveTabId = _activeTabId,
+                Tabs = _tabs.Select(tab => new SavedTab
+                {
+                    Id = tab.Id,
+                    Path = tab.Path,
+                    View = tab.View,
+                    SelectedBranchName = tab.SelectedBranchName
+                }).ToList()
+            });
+        }
+        catch (Exception ex)
+        {
+            if (_tabs.Count > 0)
+            {
+                ActiveTab.SetStatus($"Não foi possível salvar as abas: {ex.Message}", isError: true);
+            }
+        }
     }
 }

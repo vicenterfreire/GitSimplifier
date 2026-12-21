@@ -8,11 +8,11 @@
     <UseWPF>true</UseWPF>
     <ApplicationIcon>assets\gitsimplifier.ico</ApplicationIcon>
     <AssemblyName>GitSimplifier</AssemblyName>
-    <Version>0.1.0-rc.1</Version>
+    <Version>0.1.0-rc.2</Version>
     <AssemblyVersion>0.1.0.0</AssemblyVersion>
     <FileVersion>0.1.0.0</FileVersion>
     <Authors>Vicente Freire</Authors>
-    <Description>Gerenciador Git desktop simples com WPF e Blazor Hybrid.</Description>
+    <Description>Simple desktop Git manager built with WPF and Blazor Hybrid.</Description>
   </PropertyGroup>
 
   <ItemGroup>

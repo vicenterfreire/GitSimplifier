@@ -1,73 +1,81 @@
 # GitSimplifier
 
-Gerenciador Git simples em **WPF + Blazor Hybrid** (janela desktop Windows), usando Clean Architecture e o Git CLI instalado na máquina.
+A simple Git manager built with **WPF + Blazor Hybrid** (native Windows desktop window), following Clean Architecture and using the Git CLI installed on the machine.
 
-## Requisitos
+## Requirements
 
 - .NET SDK 11.x
-- Git disponível no `PATH`
-- WebView2 Runtime (já presente na maioria dos Windows com Edge)
+- Git available on `PATH`
+- WebView2 Runtime (already present on most Windows installations with Edge)
 
-## Executar
-
-```bash
-dotnet run --project src/GitSimplifier.Desktop -- --repo "C:\caminho\do\repositorio"
-```
-
-Se `--repo` não for informado, o diretório atual é usado. Também funciona no formato `--repo=C:\caminho`.
-
-Para gerar o executável:
+## Run
 
 ```bash
-dotnet publish src/GitSimplifier.Desktop -c Release -r win-x64 --self-contained false
+dotnet run --project src/GitSimplifier.Desktop -- --repo "C:\path\to\repository"
 ```
 
-## O que existe hoje
+If `--repo` is not provided, the current directory is used. The inline form `--repo=C:\path` also works.
 
-- Janela desktop com sidebar `Branches` / `Commits` / `Diff`, lista central e footer de ações.
-- Lista de branches locais com marcação da branch atual.
-- Lista dos últimos 200 commits da branch atual.
-- Painel `Diff` com as alterações não staged da working tree.
-- Ações do footer:
-  - `Commit`: `git commit -m <mensagem>` (**não** faz `git add`).
-  - `Merge`: `git merge --no-edit <branch selecionada>` na branch atual.
-  - `Checkout`: `git switch <branch selecionada>`.
-  - `Pull`: `git pull --ff-only`.
-  - `Push`: `git push` se houver upstream; senão `git push -u origin <branch atual>`. Sem force.
-  - `Nova branch`: `git switch -c <nome>` (cria a partir da branch atual e já faz checkout).
-  - `Fetch`: `git fetch --all --prune`.
-  - `Diff`: atualiza o painel de alterações não staged.
-- `Merge` e `Checkout` ficam desabilitados quando a branch selecionada já é a atual.
-- `Push` fica desabilitado quando não há branch atual.
+To produce a distributable executable:
 
-## Estrutura
+```bash
+dotnet publish src/GitSimplifier.Desktop -c Release -r win-x64 --self-contained true
+```
+
+Use `--self-contained false` for a smaller output that requires .NET 11 to be installed.
+
+## Features
+
+- Desktop window with `Branches` / `Commits` / `Diff` sidebar, central list, and action footer.
+- Repository tabs: each tab loads branches, commits, diff, and actions for its own repository.
+- The `+ Repository` button opens the native Windows folder picker; selecting an already-open repository just activates its existing tab.
+- Tab state is independent: the active section, selected branch, messages, and status are not shared between tabs.
+- Tabs are saved to `%LOCALAPPDATA%\GitSimplifier\workspaces.json` and restored on the next run.
+- Local branch list with the current branch marked.
+- List of the last 200 commits on the current branch.
+- `Diff` panel showing unstaged working-tree changes.
+- Footer actions:
+  - `Commit`: runs `git commit -m <message>` (**does not** run `git add`).
+  - `Merge`: runs `git merge --no-edit <selected branch>` on the current branch.
+  - `Checkout`: runs `git switch <selected branch>`.
+  - `Pull`: runs `git pull --ff-only`.
+  - `Push`: runs `git push` when an upstream exists; otherwise `git push -u origin <current branch>`. Never forces.
+  - `New branch`: runs `git switch -c <name>` (branches from the current one and checks it out).
+  - `Fetch`: runs `git fetch --all --prune`.
+  - `Diff`: refreshes the unstaged changes panel.
+- `Merge` and `Checkout` are disabled when the selected branch is already the current one.
+- `Push` is disabled when there is no current branch.
+
+## Structure
 
 ```text
 src/
-  GitSimplifier.Domain/         Entidades (Branch, Commit)
-  GitSimplifier.Application/    Porta IGitRepository + casos de uso
-  GitSimplifier.Infrastructure/ Adaptador GitProcessRunner/GitCliRepository
-  GitSimplifier.Desktop/        WPF + BlazorWebView, DI e painel Razor
+  GitSimplifier.Domain/         Entities (Branch, Commit)
+  GitSimplifier.Application/    IGitRepository port + use cases
+  GitSimplifier.Infrastructure/ GitProcessRunner/GitCliRepository adapter
+  GitSimplifier.Desktop/        WPF + BlazorWebView, DI and Razor panel
 ```
 
-As dependências apontam para dentro: `Desktop -> Application -> Domain` e `Infrastructure -> Application/Domain`. O `App.xaml.cs` faz a composição na raiz.
+Dependencies point inward: `Desktop -> Application -> Domain` and `Infrastructure -> Application/Domain`. Composition happens in `App.xaml.cs`.
 
-## Decisões
+## Design decisions
 
-- **WPF + Blazor Hybrid**: tela desktop Windows sem exigir a workload MAUI. Os componentes Razor são hospedados em `BlazorWebView` com WebView2.
-- **Git CLI via `Process`** com `ArgumentList` (sem shell), saída/erro lidos em paralelo e timeout de 60 s.
-- **Commits apenas da branch atual**, limite de 200, para manter a primeira versão previsível.
-- **Sem `git add` automático**: o usuário escolhe commitar somente o que já está staged.
-- **Pull somente fast-forward**: nunca cria merge commit nem reescreve histórico.
-- **Push sem force**: usa o upstream quando existe; caso contrário publica em `origin` com `-u`.
-- **Diff da working tree**: primeiro versão mostra apenas `git diff` (não staged).
-- **Criação de branch a partir da atual**, com checkout imediato.
-- **Fetch em todos os remotes com prune**, removendo referências de branches remotos apagados.
-- **Sem seletor de pasta por enquanto**: o repo vem de `--repo` ou do diretório atual.
+- **WPF + Blazor Hybrid**: native Windows desktop app without requiring the MAUI workload. Razor components are hosted in `BlazorWebView` with WebView2.
+- **Git CLI via `Process`** with `ArgumentList` (no shell), stdout/stderr read in parallel, and a 60-second timeout.
+- **Commits from the current branch only**, capped at 200, to keep the first version predictable.
+- **No automatic `git add`**: only files already staged are committed.
+- **Fast-forward-only pull**: never creates a merge commit and never rewrites history.
+- **No-force push**: uses the upstream when available; otherwise publishes to `origin` with `-u`.
+- **Working-tree diff**: the first version shows only `git diff` (unstaged changes).
+- **Branch creation from the current branch**, with immediate checkout.
+- **Fetch from all remotes with prune**, removing references to deleted remote branches.
+- **Native folder picker**: new tabs are created with `Microsoft.Win32.OpenFolderDialog`; `--repo` or the current directory still defines the first tab when no saved state exists.
+- **Per-tab state**: switching tabs does not reload or reset the other tab's work; footer actions always target the active tab.
+- **Lightweight persistence**: only paths, active tab, section, and selected branch are saved. Branches, commits, and diff are reloaded from Git at startup.
 
-## Notas técnicas
+## Technical notes
 
-- O SDK 11 gera `.slnx` por padrão.
-- O projeto Desktop usa `Microsoft.NET.Sdk.Razor` com `UseWPF=true` para compilar `.razor` dentro do app WPF.
-- O TFM é `net11.0-windows10.0.17763.0`; declarar essa versão mínima do Windows evita o erro de carregamento do `Microsoft.Windows.SDK.NET` pelo WebView2.
-- Os arquivos de `wwwroot` são servidos como static web assets embarcados; não é necessário copiá-los manualmente.
+- SDK 11 generates `.slnx` by default.
+- The Desktop project uses `Microsoft.NET.Sdk.Razor` with `UseWPF=true` to compile `.razor` files inside the WPF app.
+- The target framework is `net11.0-windows10.0.17763.0`; declaring this minimum Windows version avoids the WebView2 `Microsoft.Windows.SDK.NET` load error.
+- Files in `wwwroot` are served as embedded static web assets; they do not need to be copied manually.
