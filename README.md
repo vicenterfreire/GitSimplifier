@@ -58,6 +58,10 @@ src/
 
 Dependencies point inward: `Desktop -> Application -> Domain` and `Infrastructure -> Application/Domain`. Composition happens in `App.xaml.cs`.
 
+## Documentation
+
+Persistent rules, instructions, and project knowledge live in [`doc/INDEX.md`](doc/INDEX.md). Each note is stored in its own Markdown file under `doc/rules/`, `doc/instructions/`, or `doc/knowledge/`.
+
 ## Design decisions
 
 - **WPF + Blazor Hybrid**: native Windows desktop app without requiring the MAUI workload. Razor components are hosted in `BlazorWebView` with WebView2.
