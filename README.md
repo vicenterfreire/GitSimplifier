@@ -60,7 +60,7 @@ Dependencies point inward: `Desktop -> Application -> Domain` and `Infrastructur
 
 ## Documentation
 
-Persistent rules, instructions, and project knowledge live in [`doc/INDEX.md`](doc/INDEX.md). Each note is stored in its own Markdown file under `doc/rules/`, `doc/instructions/`, or `doc/knowledge/`.
+Persistent rules, instructions, and project knowledge live in [`doc/INDEX.md`](doc/INDEX.md). Each note is stored in its own Markdown file under `doc/rules/`, `doc/instructions/`, or `doc/knowledge/`, using the RAG-friendly format defined in [`doc/instructions/doc-format-standard.md`](doc/instructions/doc-format-standard.md). Local reference material under `sample/` is intentionally gitignored.
 
 ## Design decisions
 

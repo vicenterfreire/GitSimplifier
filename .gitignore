@@ -1,5 +1,9 @@
-bin/
-obj/
+# Local-only reference material
+sample/
+
+# Build artifacts and IDE state
+[Bb]in/
+[Oo]bj/
 .vs/
 .idea/
 *.user

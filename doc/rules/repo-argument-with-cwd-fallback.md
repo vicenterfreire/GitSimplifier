@@ -1,11 +1,20 @@
 ---
-id: repo-argument-with-cwd-fallback
-kind: rule
-title: Repository comes from --repo or the current directory
-status: active
-source: decision
-created: 2026-12-21
-updated: 2026-12-21
+source_type: rule
+title: "Repository comes from --repo or the current directory"
+repo: gitsimplifier
+synced_at: 2026-12-21T00:00:00.0000000+00:00
+tags: ["repository", "cli", "arguments"]
 ---
+
+# Repository comes from --repo or the current directory
+
+**Id**: repo-argument-with-cwd-fallback  
+**Type**: rule  
+**Source**: decision  
+**Status**: active
+
+---
+
+## Rule
 
 Support `--repo <path>` and `--repo=<path>`. When no argument is provided, use the current directory. Saved tabs take precedence for restoring a session.
