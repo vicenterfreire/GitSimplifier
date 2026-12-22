@@ -5,6 +5,8 @@ namespace GitSimplifier.Application.Abstractions;
 
 public interface IGitRepository
 {
+    Task<bool> IsGitRepositoryAsync(string repositoryPath, CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<Branch>> GetBranchesAsync(string repositoryPath, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<Commit>> GetCommitsAsync(string repositoryPath, CancellationToken cancellationToken = default);

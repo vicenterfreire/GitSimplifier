@@ -57,6 +57,7 @@ Catalog of persistent rules, instructions, and knowledge for this repository. Ea
 | File | Topic |
 |------|-------|
 | [`blazor-wasm-cannot-run-local-git.md`](knowledge/blazor-wasm-cannot-run-local-git.md) | Blazor WebAssembly cannot run the local Git binary |
+| [`blazorwebview-requires-autostart.md`](knowledge/blazorwebview-requires-autostart.md) | BlazorWebView requires Blazor autostart |
 | [`blazorwebview-needs-addwpfblazorwebview.md`](knowledge/blazorwebview-needs-addwpfblazorwebview.md) | BlazorWebView fails without AddWpfBlazorWebView |
 | [`dotnet-sln-add-adds-references.md`](knowledge/dotnet-sln-add-adds-references.md) | dotnet sln add adds project references by default |
 | [`gh-token-needs-release-permission.md`](knowledge/gh-token-needs-release-permission.md) | The GitHub token needs release permission |

@@ -6,8 +6,12 @@
         Title="GitSimplifier" Height="760" Width="1120"
         MinHeight="520" MinWidth="760">
 
-    <blazor:BlazorWebView HostPage="wwwroot/index.html"
-                          Services="{DynamicResource services}">
+    <blazor:BlazorWebView x:Name="WebView"
+                          HostPage="wwwroot/index.html"
+                          Services="{DynamicResource services}"
+                          BlazorWebViewInitializing="OnBlazorWebViewInitializing"
+                          BlazorWebViewInitialized="OnBlazorWebViewInitialized"
+                          UrlLoading="OnUrlLoading">
         <blazor:BlazorWebView.RootComponents>
             <blazor:RootComponent Selector="#app" ComponentType="{x:Type local:Home}" />
         </blazor:BlazorWebView.RootComponents>

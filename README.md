@@ -14,7 +14,7 @@ A simple Git manager built with **WPF + Blazor Hybrid** (native Windows desktop 
 dotnet run --project src/GitSimplifier.Desktop -- --repo "C:\path\to\repository"
 ```
 
-If `--repo` is not provided, the current directory is used. The inline form `--repo=C:\path` also works.
+If `--repo` is not provided, the current directory is used when it is a Git repository; otherwise the native folder picker opens at startup. The inline form `--repo=C:\path` also works. Saved tabs are restored before the startup path is used.
 
 To produce a distributable executable:
 
@@ -73,7 +73,7 @@ Persistent rules, instructions, and project knowledge live in [`doc/INDEX.md`](d
 - **Working-tree diff**: the first version shows only `git diff` (unstaged changes).
 - **Branch creation from the current branch**, with immediate checkout.
 - **Fetch from all remotes with prune**, removing references to deleted remote branches.
-- **Native folder picker**: new tabs are created with `Microsoft.Win32.OpenFolderDialog`; `--repo` or the current directory still defines the first tab when no saved state exists.
+- **Native folder picker**: new tabs are created with `Microsoft.Win32.OpenFolderDialog`. With no saved state and no valid current repository, the same picker opens at startup. `--repo` still defines the first tab when it is provided.
 - **Per-tab state**: switching tabs does not reload or reset the other tab's work; footer actions always target the active tab.
 - **Lightweight persistence**: only paths, active tab, section, and selected branch are saved. Branches, commits, and diff are reloaded from Git at startup.
 
@@ -83,3 +83,4 @@ Persistent rules, instructions, and project knowledge live in [`doc/INDEX.md`](d
 - The Desktop project uses `Microsoft.NET.Sdk.Razor` with `UseWPF=true` to compile `.razor` files inside the WPF app.
 - The target framework is `net11.0-windows10.0.17763.0`; declaring this minimum Windows version avoids the WebView2 `Microsoft.Windows.SDK.NET` load error.
 - Files in `wwwroot` are served as embedded static web assets; they do not need to be copied manually.
+- Startup and WebView2 diagnostics are appended to `%LOCALAPPDATA%\GitSimplifier\logs\gitsimplifier.log`.

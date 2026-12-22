@@ -17,4 +17,4 @@ tags: ["repository", "cli", "arguments"]
 
 ## Rule
 
-Support `--repo <path>` and `--repo=<path>`. When no argument is provided, use the current directory. Saved tabs take precedence for restoring a session.
+Support `--repo <path>` and `--repo=<path>`. When no argument is provided, use the current directory if it is a Git repository; otherwise open the native folder picker when there are no saved tabs. Saved tabs take precedence for restoring a session.

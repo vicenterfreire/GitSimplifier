@@ -17,4 +17,4 @@ tags: ["dotnet", "desktop", "repository"]
 
 ## Instruction
 
-Use `dotnet run --project src/GitSimplifier.Desktop -- --repo "<path>"`. Without `--repo`, the current directory is the initial repository.
+Use `dotnet run --project src/GitSimplifier.Desktop -- --repo "<path>"`. Without `--repo`, the current directory is the initial repository when it is a Git repository; otherwise the native folder picker opens. Saved tabs are restored before the startup path is used.

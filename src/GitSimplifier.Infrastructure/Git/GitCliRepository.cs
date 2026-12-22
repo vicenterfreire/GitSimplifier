@@ -11,6 +11,20 @@ public sealed class GitCliRepository : IGitRepository
 
     private readonly GitProcessRunner _runner = new();
 
+    public async Task<bool> IsGitRepositoryAsync(
+        string repositoryPath,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await RunAsync(
+            repositoryPath,
+            cancellationToken,
+            "rev-parse",
+            "--is-inside-work-tree");
+
+        return result.IsSuccess
+            && string.Equals(result.StandardOutput.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+    }
+
     public async Task<IReadOnlyList<Branch>> GetBranchesAsync(
         string repositoryPath,
         CancellationToken cancellationToken = default)

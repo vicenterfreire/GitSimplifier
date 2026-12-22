@@ -1,5 +1,6 @@
 @namespace GitSimplifier.Desktop
 @using System.Globalization
+@inject IsGitRepositoryUseCase IsGitRepository
 @inject GetBranchesUseCase GetBranches
 @inject GetCommitsUseCase GetCommits
 @inject CommitUseCase CommitAction
@@ -233,7 +234,11 @@
 
     protected override async Task OnInitializedAsync()
     {
+        AppLog.Info("Home.OnInitializedAsync started.");
+        string? startupError = null;
+
         var saved = WorkspaceStore.Load();
+        AppLog.Info($"Workspace store: {(saved is null ? "empty" : $"{saved.Tabs.Count} tab(s), active={saved.ActiveTabId}")}");
 
         if (saved is not null)
         {
@@ -258,7 +263,41 @@
 
         if (_tabs.Count == 0)
         {
-            var initial = new RepositoryTabState(Repository.Path);
+            var initialPath = Repository.Path;
+
+            if (!Repository.IsExplicitPath && !await IsGitRepository.ExecuteAsync(initialPath))
+            {
+                AppLog.Info($"Startup path is not a Git repository: {initialPath}");
+
+                try
+                {
+                    var selectedPath = FolderPicker.PickFolder(initialPath);
+                    AppLog.Info($"Folder picker result: {selectedPath ?? "<cancelled>"}");
+
+                    if (string.IsNullOrWhiteSpace(selectedPath))
+                    {
+                        startupError = "Selecione um repositório Git.";
+                    }
+                    else
+                    {
+                        initialPath = Path.GetFullPath(selectedPath);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Error("Folder picker failed.", ex);
+                    startupError = ex.Message;
+                }
+            }
+
+            var initial = new RepositoryTabState(initialPath);
+
+            if (startupError is not null)
+            {
+                initial.SetStatus(startupError, isError: true);
+                initial.IsLoading = false;
+            }
+
             _tabs.Add(initial);
             _activeTabId = initial.Id;
         }
@@ -270,10 +309,18 @@
 
         SaveTabs();
 
+        if (startupError is not null)
+        {
+            AppLog.Info($"Home initialized with startup error: {startupError}");
+            return;
+        }
+
         foreach (var tab in _tabs)
         {
             await LoadTabAsync(tab);
         }
+
+        AppLog.Info($"Home initialized. ActiveTab={ActiveTab.Path} Tabs={_tabs.Count}");
     }
 
     private string GetNavClass(PanelView view) => view == ActiveTab.View ? "active" : string.Empty;
@@ -380,6 +427,7 @@
         }
 
         tab.IsLoading = true;
+        AppLog.Info($"Loading tab '{tab.Name}' ({tab.Path}). View={tab.View}");
 
         try
         {
@@ -403,9 +451,12 @@
             {
                 await LoadDiffAsync(tab);
             }
+
+            AppLog.Info($"Tab '{tab.Name}' loaded. Branches={tab.Branches.Count} Commits={tab.Commits.Count} Current={tab.CurrentBranch?.Name ?? "<none>"}");
         }
         catch (Exception ex)
         {
+            AppLog.Error($"Failed to load tab '{tab.Name}' ({tab.Path}).", ex);
             tab.SetStatus(ex.Message, isError: true);
         }
         finally
@@ -577,6 +628,7 @@
         }
         catch (Exception ex)
         {
+            AppLog.Error("Failed to save workspace tabs.", ex);
             if (_tabs.Count > 0)
             {
                 ActiveTab.SetStatus($"Não foi possível salvar as abas: {ex.Message}", isError: true);

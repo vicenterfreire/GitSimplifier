@@ -7,15 +7,16 @@ public static class RepositoryPathResolver
     private const string ArgumentName = "--repo";
     private const string InlinePrefix = ArgumentName + "=";
 
-    public static string Resolve(string[] args)
+    public static SelectedRepository Resolve(string[] args)
     {
         var configuredPath = ReadArgument(args);
+        var isExplicitPath = !string.IsNullOrWhiteSpace(configuredPath);
 
-        var path = string.IsNullOrWhiteSpace(configuredPath)
-            ? Environment.CurrentDirectory
-            : configuredPath;
+        var path = isExplicitPath
+            ? configuredPath!
+            : Environment.CurrentDirectory;
 
-        return Path.GetFullPath(path);
+        return new SelectedRepository(Path.GetFullPath(path), isExplicitPath);
     }
 
     private static string? ReadArgument(string[] args)
